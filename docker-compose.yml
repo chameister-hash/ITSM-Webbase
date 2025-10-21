@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: changeverse-postgres
+    environment:
+      POSTGRES_DB: changeverse_db
+      POSTGRES_USER: changeverse
+      POSTGRES_PASSWORD: changeverse123
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U changeverse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - changeverse-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: changeverse-backend
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=changeverse_db
+      - DATABASE_USER=changeverse
+      - DATABASE_PASSWORD=changeverse123
+      - JWT_SECRET=changeverse-jwt-secret-change-in-production
+      - JWT_EXPIRATION=24h
+      - TZ=Asia/Bangkok
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - changeverse-network
+    command: npm run start:dev
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: changeverse-frontend
+    environment:
+      - REACT_APP_API_URL=http://localhost:3001
+      - REACT_APP_DEFAULT_LANGUAGE=en
+      - REACT_APP_DEFAULT_TIMEZONE=Asia/Bangkok
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - changeverse-network
+    command: npm start
+
+volumes:
+  postgres-data:
+
+networks:
+  changeverse-network:
+    driver: bridge
